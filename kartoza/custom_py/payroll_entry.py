@@ -197,7 +197,7 @@ class CustomPayrollEntry(PayrollEntry):
 	# 	return salary_components
 
 	def get_sdl_payment_account(self):
-		"""Company-currency bank that pays SDL: a company-currency employee's bank, else the Payroll Entry's own."""
+		"""SDL is paid in the company currency: a company-currency employee's bank, else the one in Payroll Settings."""
 		for employee in self.employees:
 			if (
 				employee.custom_bank_account_currency == self.company_currency
@@ -207,18 +207,14 @@ class CustomPayrollEntry(PayrollEntry):
 				return bank_account, frappe.db.get_value("Bank Account", bank_account, "account")
 
 		# no employee is paid in the company currency, e.g. a run of only USD-paid employees
-		if self.bank_account:
-			account = frappe.db.get_value("Bank Account", self.bank_account, "account")
-			if account and frappe.db.get_value("Account", account, "account_currency") == self.company_currency:
-				return self.bank_account, account
+		bank_account = frappe.db.get_single_value("Payroll Settings", "sdl_payment_bank_account")
+		if not bank_account:
+			return None, None
 
-		if (
-			self.payment_account
-			and frappe.db.get_value("Account", self.payment_account, "account_currency") == self.company_currency
-		):
-			return None, self.payment_account
-
-		return None, None
+		company, account = frappe.db.get_value("Bank Account", bank_account, ["company", "account"])
+		if company != self.company:
+			return None, None
+		return bank_account, account
 
 	@frappe.whitelist()
 	def make_payment_entry(self):
@@ -798,8 +794,8 @@ class CustomPayrollEntry(PayrollEntry):
 			if not self.sdl_payment_account:
 				frappe.throw(
 					_(
-						"No bank account in {0} found to pay SDL. Set a Bank Account in {0} on Payroll Entry {1} or add an employee who is paid in {0}."
-					).format(self.company_currency, frappe.bold(self.name)),
+						"No bank account in {0} found to pay SDL. Set the SDL Payment Bank Account in Payroll Settings to a bank account in {0}."
+					).format(self.company_currency),
 					title=_("SDL Bank Account Missing"),
 				)
 			accounts.append(
@@ -970,3 +966,31 @@ class CustomPayrollEntry(PayrollEntry):
 			.set(detail.custom_company_contribution_journal_entry, journal_entry)
 			.where((detail.parent == self.name) & (detail.employee.isin(employees)))
 		).run()
+
+
+@frappe.whitelist()
+@frappe.validate_and_sanitize_search_inputs
+def sdl_bank_account_query(doctype, txt, searchfield, start, page_len, filters):
+	"""Company bank accounts in their company's currency, as SDL is paid in that currency."""
+	frappe.has_permission("Bank Account", "read", throw=True)
+	bank_account = frappe.qb.DocType("Bank Account")
+	account = frappe.qb.DocType("Account")
+	company = frappe.qb.DocType("Company")
+	return (
+		frappe.qb.from_(bank_account)
+		.join(account)
+		.on(account.name == bank_account.account)
+		.join(company)
+		.on(company.name == bank_account.company)
+		.select(bank_account.name, bank_account.company)
+		.where(
+			(bank_account.is_company_account == 1)
+			& (bank_account.disabled == 0)
+			& (account.account_currency == company.default_currency)
+			& (bank_account.name.like(f"%{txt}%"))
+		)
+		.orderby(bank_account.name)
+		.limit(page_len)
+		.offset(start)
+		.run()
+	)
