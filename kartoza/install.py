@@ -449,6 +449,10 @@ def make_custom_fields():
 		custom_fields["Payroll Settings"].append(dict(fieldname='calculate_annual_taxable_amount_based_on', label='Calculate Annual Taxable Amount Based On',
 						fieldtype='Select', options="\nJoining and Relieving Date\nPayroll Period", default="Payroll Period", insert_after='daily_wages_fraction_for_half_day'))
 
+	if not frappe.get_meta("Payroll Settings").get_field("sdl_payment_bank_account"):
+		custom_fields["Payroll Settings"].append(dict(fieldname='sdl_payment_bank_account', label='SDL Payment Bank Account',
+						fieldtype='Link', options="Bank Account", insert_after='calculate_annual_taxable_amount_based_on'))
+
 	if not frappe.get_meta("Employee").get_field("payroll_payable_account"):
 		custom_fields["Employee"].append(dict(fieldname='payroll_payable_account', label='Payroll Payable Bank Account',
 						fieldtype='Link', options="Bank Account", insert_after='payroll_cost_center'))
