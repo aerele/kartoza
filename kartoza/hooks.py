@@ -44,7 +44,8 @@ doctype_js = {
 	"Payroll Entry" : "custom_js/payroll_entry.js",
 	"Employee" : "custom_js/employee.js",
 	"Employee Benefit Claim" : "custom_js/employee_benefit_claim.js",
-	"Salary Structure": "custom_js/salary_structure.js"
+	"Salary Structure": "custom_js/salary_structure.js",
+	"Payroll Settings": "custom_js/payroll_settings.js"
 }
 # doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
