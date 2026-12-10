@@ -372,13 +372,13 @@ class CustomPayrollEntry(PayrollEntry):
 		self.payment_account = payment_account
 		self.bank_account = bank_account
 
-	def get_sal_slip_list(self, ss_status, as_dict=False):
+	def get_sal_slip_list(self, ss_status, as_dict=False, for_update=False):
 		"""
 		Returns list of salary slips based on selected criteria
 		"""
 		employees = [i.employee for i in self.employees]
 		ss = frappe.qb.DocType("Salary Slip")
-		ss_list = (
+		query = (
 			frappe.qb.from_(ss)
 			.select(ss.name, ss.salary_structure)
 			.where(
@@ -390,9 +390,12 @@ class CustomPayrollEntry(PayrollEntry):
 				& (Coalesce(ss.salary_slip_based_on_timesheet, 0) == self.salary_slip_based_on_timesheet)
 				& (ss.employee.isin(tuple(employees)))
 			)
-		).run(as_dict=as_dict)
+		)
+		# HRMS 16.60 locks manually submitted slips before the accrual entry
+		if for_update:
+			query = query.for_update()
 
-		return ss_list
+		return query.run(as_dict=as_dict)
 
 	def get_salary_component_account(self, salary_component):
 		if frappe.db.get_value("Salary Component", salary_component, "type") == "Earning":
