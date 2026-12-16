@@ -1,4 +1,6 @@
 import frappe
+from frappe import _
+from frappe.utils import get_link_to_form
 from erpnext.accounts.utils import get_account_currency
 from erpnext import get_company_currency
 
@@ -32,3 +34,25 @@ def employee_onload(doc, event):
 
 	if company_currency != payment_account_currency:
 		doc.set_onload("is_forex_employee", True)
+
+
+def get_department_business_unit(department):
+	"""Business Unit named like the department's Department Name, which payroll entries post to."""
+	department_name = frappe.db.get_value("Department", department, "department_name") if department else None
+	return frappe.db.get_value("Business Unit", department_name) if department_name else None
+
+
+def employee_validate(doc, event):
+	if not doc.department:
+		frappe.throw(
+			_("Department is mandatory for Employee {0}.").format(frappe.bold(doc.employee_name or doc.name)),
+			title=_("Missing Department"),
+		)
+	if not get_department_business_unit(doc.department):
+		department_name = frappe.db.get_value("Department", doc.department, "department_name")
+		frappe.throw(
+			_("Business Unit {0} not found for Department {1}. Create Business Unit {0} or select another Department.").format(
+				frappe.bold(department_name), get_link_to_form("Department", doc.department)
+			),
+			title=_("Missing Business Unit"),
+		)
