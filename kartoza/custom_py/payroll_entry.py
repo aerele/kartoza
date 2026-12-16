@@ -10,6 +10,7 @@ from erpnext.setup.utils import get_exchange_rate
 from frappe.query_builder.functions import Coalesce, Count
 from frappe.utils import (DATE_FORMAT, add_days, add_to_date, cint, comma_and,
 						  date_diff, flt, get_link_to_form, getdate)
+from kartoza.doc_events import get_department_business_unit
 from hrms.payroll.doctype.payroll_entry.payroll_entry import (
 	PayrollEntry, _, create_salary_slips_for_employees, get_employee_list)
 from hrms.payroll.doctype.payroll_period.payroll_period import \
@@ -63,6 +64,7 @@ def is_payroll_processed(employee, frequency):
 class CustomPayrollEntry(PayrollEntry):
 	def validate(self):
 		super().validate()
+		self.validate_employee_business_units()
 		employees_without_employee_type = ""
 		for i in self.employees:
 
@@ -85,6 +87,49 @@ class CustomPayrollEntry(PayrollEntry):
 
 		if employees_without_employee_type:
 			frappe.throw("Employee Type not found for below Employees<br /><br /><ul>{0}</ul>".format(employees_without_employee_type))
+
+	def validate_employee_business_units(self):
+		"""Every employee needs a department with a Business Unit, as payroll entries post to it."""
+		employees = [row.employee for row in self.employees if row.employee]
+		if not employees:
+			return
+		departments = dict(
+			frappe.get_all("Employee", filters={"name": ["in", employees]}, fields=["name", "department"], as_list=True)
+		)
+		department_names = dict(
+			frappe.get_all(
+				"Department",
+				filters={"name": ["in", list({d for d in departments.values() if d})]},
+				fields=["name", "department_name"],
+				as_list=True,
+			)
+		)
+		business_units = set(
+			frappe.get_all("Business Unit", filters={"name": ["in", list(set(department_names.values()))]}, pluck="name")
+		)
+
+		employee_names = {row.employee: row.employee_name for row in self.employees}
+		problems = []
+		for employee in employees:
+			employee_link = get_link_to_form("Employee", employee, employee_names.get(employee) or employee)
+			department = departments.get(employee)
+			if not department:
+				problems.append(_("{0}: Department is not set").format(employee_link))
+			elif department_names.get(department) not in business_units:
+				problems.append(
+					_("{0}: Business Unit {1} not found for Department {2}").format(
+						employee_link, frappe.bold(department_names.get(department)), get_link_to_form("Department", department)
+					)
+				)
+
+		if problems:
+			frappe.throw(
+				_("Set a Department with a matching Business Unit for the following employees:")
+				+ "<br><ul><li>"
+				+ "</li><li>".join(problems)
+				+ "</li></ul>",
+				title=_("Missing Business Unit"),
+			)
 
 	@frappe.whitelist()
 	def fill_employee_details(self):
@@ -321,10 +366,7 @@ class CustomPayrollEntry(PayrollEntry):
 					contribution_employees.append(salary_slip.employee)
 
 					department = frappe.db.get_value("Employee", salary_slip.employee, "department")
-					business_unit = None
-					if department:
-						department_name = frappe.db.get_value("Department", department, "department_name")
-						business_unit = frappe.db.get_value("Business Unit", department_name)
+					business_unit = get_department_business_unit(department)
 
 					employee_type = frappe.db.get_value("Employee", salary_slip.employee, "custom_employee_type")
 
@@ -455,11 +497,9 @@ class CustomPayrollEntry(PayrollEntry):
 
 			if i.party_type == "Employee" and i.party:
 				department = frappe.db.get_value("Employee", i.party, "department")
-				if department:
-					department_name = frappe.db.get_value("Department", department, "department_name")
-					business_unit = frappe.db.get_value("Business Unit", department_name)
-					if business_unit:
-						frappe.db.set_value(i.doctype, i.name, 'business_unit', business_unit)
+				business_unit = get_department_business_unit(department)
+				if business_unit:
+					frappe.db.set_value(i.doctype, i.name, 'business_unit', business_unit)
 
 				employee_type = frappe.db.get_value("Employee", i.party, "custom_employee_type")
 				if employee_type:
@@ -941,11 +981,9 @@ class CustomPayrollEntry(PayrollEntry):
 			if i.party_type == "Employee" and i.party:
 				department = frappe.db.get_value("Employee", i.party, "department")
 				frappe.db.set_value("Payroll Employee Detail", {"parent": self.name, "employee":i.party}, flag_field_name, 1)
-				if department:
-					department_name = frappe.db.get_value("Department", department, "department_name")
-					business_unit = frappe.db.get_value("Business Unit", department_name)
-					if business_unit:
-						frappe.db.set_value(i.doctype, i.name, 'business_unit', business_unit)
+				business_unit = get_department_business_unit(department)
+				if business_unit:
+					frappe.db.set_value(i.doctype, i.name, 'business_unit', business_unit)
 
 				employee_type = frappe.db.get_value("Employee", i.party, "custom_employee_type")
 				if employee_type:

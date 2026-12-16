@@ -126,7 +126,8 @@ doc_events = {
 		"on_cancel": "kartoza.doc_events.jv_on_cancel"
 	},
 	"Employee": {
-		"onload": "kartoza.doc_events.employee_onload"
+		"onload": "kartoza.doc_events.employee_onload",
+		"validate": "kartoza.doc_events.employee_validate"
 	}
 }
 

@@ -1,4 +1,5 @@
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 import frappe
 
 def after_install():
@@ -487,6 +488,8 @@ def make_custom_fields():
 						fieldtype="Currency", insert_after="company", allow_on_submit=True))
 
 	create_custom_fields(custom_fields)
+	# payroll entries take the business unit from the employee's department
+	make_property_setter("Employee", "department", "reqd", 1, "Check", validate_fields_for_doctype=False)
 	rename_duplicate_fields(custom_fields)
 
 def rename_duplicate_fields(custom_fields):
